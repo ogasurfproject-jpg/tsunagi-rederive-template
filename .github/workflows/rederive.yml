@@ -88,4 +88,6 @@ jobs:
             echo '```json'
             echo "$line"
             echo '```'
+            echo
+            echo "Sign off the commit (git commit -s). Or, instead of a pull request, open an issue on ogasurfproject-jpg/tsunagi holding this line, from the account that owns $REPO (for an organization, one of its public members), and it is added for you."
           } >> "$GITHUB_STEP_SUMMARY"
