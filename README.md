@@ -11,8 +11,15 @@ the commits that night's board names, and get a signed receipt of what came out.
 3. Read the result in the run's summary: the verdict (`same`, `differs` or `not_re_derivable`), the night's board core
    and the one your run made.
 
-Only if you want your run shown on the board's page: the last job prints one line. Add it to
-`ops/tsunagi/rederivations.json` of ogasurfproject-jpg/tsunagi by pull request.
+Only if you want your run shown on the board's page: the last job prints one line. Either
+
+- add it to `ops/tsunagi/rederivations.json` of ogasurfproject-jpg/tsunagi by pull request, with a comma after the line
+  before it, and sign off the commit (`git commit -s`: the project asks a DCO sign-off of every commit). The pull
+  request is checked at once, the way the board will read the line; or
+- open an issue on ogasurfproject-jpg/tsunagi holding that line, from the account that owns your repository (for an
+  organization, one of its public members), and it is added for you.
+
+A line is added only at the request of its repository's owner.
 
 ## What runs
 
