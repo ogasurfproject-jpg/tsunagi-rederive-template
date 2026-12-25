@@ -1,0 +1,91 @@
+# Make one night's TSUNAGI board again in this repository, and attest the result (README.md).
+#
+#   night      finds the night: board_commit if you gave one, else the latest nightly board of ogasurfproject-jpg/tsunagi
+#   rederive   tsunagi-rederive.yml of ogasurfproject-jpg/tsunagi at one commit (the same 40 hex after @ and in
+#              tools_commit): one job per row of that night's board, a scoring job, and the attestation
+#   receipt    prints the one line to add to ops/tsunagi/rederivations.json, if you want the run shown on BOARD.md
+#
+# Each job has only the permissions it needs. No secret is used.
+name: rederive
+
+on:
+  workflow_dispatch:
+    inputs:
+      board_commit:
+        description: "Optional: a commit of ogasurfproject-jpg/tsunagi that holds a night's ops/tsunagi/board.json (empty: the latest night)"
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+jobs:
+  night:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      board_commit: ${{ steps.n.outputs.board_commit }}
+    steps:
+      - name: The night to make again
+        id: n
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ inputs.board_commit }}
+        run: |
+          set -euo pipefail
+          if [ -n "$WANT" ]; then
+            printf '%s' "$WANT" | grep -Eq '^[0-9a-f]{40}$' || { echo "board_commit must be a full 40 hex commit, or empty"; exit 1; }
+            bc="$WANT"
+          else
+            bc=$(gh api "repos/ogasurfproject-jpg/tsunagi/commits?sha=main&path=ops/tsunagi/board.json&per_page=50" \
+              --jq '[.[] | select(.commit.message | startswith("tsunagi: nightly board")) | .sha] | first // ""')
+            printf '%s' "$bc" | grep -Eq '^[0-9a-f]{40}$' || { echo "no nightly board was found on ogasurfproject-jpg/tsunagi main"; exit 1; }
+          fi
+          echo "board_commit=$bc" >> "$GITHUB_OUTPUT"
+          echo "board_commit $bc" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  rederive:
+    needs: night
+    permissions:
+      contents: read       # to check out ogasurfproject-jpg/tsunagi and the rows' code
+      actions: read        # the scoring job reads each row job's own log in this run
+      id-token: write      # for the Sigstore certificate of the attestation (no key, no secret)
+      attestations: write  # to store the attestation with this repository
+    uses: ogasurfproject-jpg/tsunagi/.github/workflows/tsunagi-rederive.yml@89e8c71b558340391e32ebf4c17724a7d6ff0095
+    with:
+      board_commit: ${{ needs.night.outputs.board_commit }}
+      tools_commit: 89e8c71b558340391e32ebf4c17724a7d6ff0095
+
+  receipt:
+    needs: rederive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: The line for ops/tsunagi/rederivations.json (only if you want this run shown on BOARD.md)
+        env:
+          REPO: ${{ github.repository }}
+          NIGHT: ${{ needs.rederive.outputs.night }}
+          VERDICT: ${{ needs.rederive.outputs.verdict }}
+          CORE: ${{ needs.rederive.outputs.core }}
+          RESULT_SHA256: ${{ needs.rederive.outputs.result_sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$RESULT_SHA256" | grep -Eq '^[0-9a-f]{64}$' || { echo "the result sha256 did not come back from the rederive job"; exit 1; }
+          line=$(python3 -I -c 'import json, os; print(json.dumps({"repo": os.environ["REPO"], "subject_sha256": os.environ["RESULT_SHA256"]}))')
+          echo "night $NIGHT, verdict $VERDICT, board core made again $CORE"
+          echo "result sha256 $RESULT_SHA256"
+          echo "TSUNAGI_RECEIPT $line"
+          {
+            echo "## Re-derived: night $NIGHT, verdict $VERDICT"
+            echo
+            echo "Board core made again: \`$CORE\`"
+            echo
+            echo "To have this run shown on BOARD.md of ogasurfproject-jpg/tsunagi, add this line to ops/tsunagi/rederivations.json by pull request:"
+            echo
+            echo '```json'
+            echo "$line"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
